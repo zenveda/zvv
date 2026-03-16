@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HiveLoop · Entity Relationship Map</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #020817; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel">
+    const { useState } = React;
+
+    const entities = {
+      Campaign: {
+        x: 400, y: 80,
+        color: "#F59E0B",
+        glow: "#F59E0B",
+        fields: ["has many Account Sets", "has many Accounts", "has many Signal Types", "has many Playbooks", "has many Signal Events", "has many HiveLoop Runs"],
+      },
+      Account: {
+        x: 100, y: 320,
+        color: "#38BDF8",
+        glow: "#38BDF8",
+        fields: ["belongs to many Campaigns", "has many Signal Events", "has many HiveLoop Runs"],
+      },
+      "Signal Event": {
+        x: 400, y: 380,
+        color: "#A78BFA",
+        glow: "#A78BFA",
+        fields: ["belongs to Account", "belongs to Campaign", "may match Playbooks", "may trigger HiveLoop Run"],
+      },
+      Playbook: {
+        x: 700, y: 320,
+        color: "#34D399",
+        glow: "#34D399",
+        fields: ["belongs to Campaign", "listens for Signal Types", "defines rules and actions"],
+      },
+      "HiveLoop Run": {
+        x: 400, y: 580,
+        color: "#FB7185",
+        glow: "#FB7185",
+        fields: ["may originate from Signal Event", "belongs to Campaign", "belongs to Account"],
+      },
+    };
+
+    const edges = [
+      { from: "Campaign", to: "Account", label: "has many", style: "dashed" },
+      { from: "Campaign", to: "Signal Event", label: "has many", style: "dashed" },
+      { from: "Campaign", to: "Playbook", label: "has many", style: "dashed" },
+      { from: "Campaign", to: "HiveLoop Run", label: "has many", style: "dashed" },
+      { from: "Account", to: "Signal Event", label: "has many", style: "solid" },
+      { from: "Account", to: "HiveLoop Run", label: "has many", style: "solid" },
+      { from: "Signal Event", to: "Playbook", label: "may match", style: "dotted" },
+      { from: "Signal Event", to: "HiveLoop Run", label: "may trigger", style: "dotted" },
+    ];
+
+    const NODE_W = 170;
+    const NODE_H = 44;
+
+    function getCenter(name) {
+      const e = entities[name];
+      return { x: e.x + NODE_W / 2, y: e.y + NODE_H / 2 };
+    }
+
+    function EdgeLine({ from, to, label, style, active }) {
+      const a = getCenter(from);
+      const b = getCenter(to);
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.sqrt(dx * dx + dy * dy);
+      const ux = dx / len, uy = dy / len;
+      const x1 = a.x + ux * (NODE_W / 2 + 4);
+      const y1 = a.y + uy * (NODE_H / 2 + 4);
+      const x2 = b.x - ux * (NODE_W / 2 + 4);
+      const y2 = b.y - uy * (NODE_H / 2 + 4);
+      const mx = (x1 + x2) / 2;
+      const my = (y1 + y2) / 2;
+
+      const strokeDash = style === "dashed" ? "6,4" : style === "dotted" ? "2,4" : "none";
+      const fromColor = entities[from].color;
+      const toColor = entities[to].color;
+      const edgeId = `edge-${from}-${to}`.replace(/\s/g, "");
+      const opacity = active ? 1 : 0.25;
+
+      return (
+        <g style={{ transition: "opacity 0.3s", opacity }}>
+          <defs>
+            <linearGradient id={edgeId} x1={x1} y1={y1} x2={x2} y2={y2} gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor={fromColor} />
+              <stop offset="100%" stopColor={toColor} />
+            </linearGradient>
+            <marker id={`arrow-${edgeId}`} markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto">
+              <polygon points="0 0, 7 3.5, 0 7" fill={toColor} opacity={opacity} />
+            </marker>
+          </defs>
+          <line
+            x1={x1} y1={y1} x2={x2} y2={y2}
+            stroke={`url(#${edgeId})`}
+            strokeWidth={active ? 2 : 1.5}
+            strokeDasharray={strokeDash}
+            markerEnd={`url(#arrow-${edgeId})`}
+          />
+          <rect x={mx - 38} y={my - 10} width={76} height={18} rx={4}
+            fill="#0F172A" fillOpacity={0.85} />
+          <text x={mx} y={my + 4} textAnchor="middle"
+            style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 9, fill: "#94A3B8", letterSpacing: "0.05em" }}>
+            {label}
+          </text>
+        </g>
+      );
+    }
+
+    function EntityNode({ name, data, isActive, isHighlighted, onClick }) {
+      const [hovered, setHovered] = useState(false);
+      const expanded = isActive || hovered;
+
+      return (
+        <g
+          transform={`translate(${data.x}, ${data.y})`}
+          style={{ cursor: "pointer", filter: isHighlighted ? `drop-shadow(0 0 12px ${data.color}99)` : "none", transition: "filter 0.3s" }}
+          onClick={onClick}
+          onMouseEnter={() => setHovered(true)}
+          onMouseLeave={() => setHovered(false)}
+        >
+          <rect width={NODE_W} height={NODE_H} rx={8}
+            fill="none"
+            stroke={data.color}
+            strokeWidth={isHighlighted ? 2 : 1}
+            strokeOpacity={isHighlighted ? 1 : 0.5}
+            style={{ transition: "all 0.3s" }}
+          />
+          <rect width={NODE_W} height={NODE_H} rx={8}
+            fill="#0F172A"
+            fillOpacity={0.95}
+          />
+          <rect width={4} height={NODE_H} rx={2} fill={data.color} />
+          <text x={16} y={27}
+            style={{ fontFamily: "'Space Mono', monospace", fontWeight: 700, fontSize: 13, fill: data.color, letterSpacing: "0.02em" }}>
+            {name}
+          </text>
+          {expanded && data.fields.map((f, i) => (
+            <g key={i}>
+              <rect x={0} y={NODE_H + i * 24} width={NODE_W} height={24}
+                fill={data.color} fillOpacity={i % 2 === 0 ? 0.07 : 0.04}
+              />
+              <text x={16} y={NODE_H + i * 24 + 15}
+                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, fill: "#CBD5E1", letterSpacing: "0.01em" }}>
+                {f}
+              </text>
+            </g>
+          ))}
+          {expanded && (
+            <rect x={0} y={NODE_H} width={NODE_W} height={data.fields.length * 24}
+              rx={8} fill="none"
+              stroke={data.color} strokeWidth={1} strokeOpacity={0.3}
+            />
+          )}
+        </g>
+      );
+    }
+
+    function HiveLoopDiagram() {
+      const [active, setActive] = useState(null);
+
+      const connectedTo = active
+        ? edges.filter(e => e.from === active || e.to === active).flatMap(e => [e.from, e.to])
+        : null;
+
+      const isHighlighted = (name) => !active || connectedTo?.includes(name);
+      const isEdgeActive = (e) => !active || e.from === active || e.to === active;
+
+      return (
+        <div style={{
+          minHeight: "100vh",
+          background: "#020817",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "flex-start",
+          padding: "40px 20px",
+          fontFamily: "system-ui",
+        }}>
+          <div style={{ marginBottom: 32, textAlign: "center" }}>
+            <div style={{
+              fontFamily: "'Space Mono', monospace",
+              fontSize: 11,
+              letterSpacing: "0.25em",
+              color: "#F59E0B",
+              marginBottom: 8,
+              textTransform: "uppercase",
+            }}>HiveLoop · Data Model</div>
+            <div style={{
+              fontFamily: "'Space Mono', monospace",
+              fontSize: 24,
+              fontWeight: 700,
+              color: "#F8FAFC",
+              letterSpacing: "-0.02em",
+            }}>Entity Relationship Map</div>
+            <div style={{
+              marginTop: 8,
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 11,
+              color: "#475569",
+              letterSpacing: "0.05em",
+            }}>click any entity to explore relationships</div>
+          </div>
+
+          <div style={{
+            background: "linear-gradient(135deg, #0F172A 0%, #020817 100%)",
+            border: "1px solid #1E293B",
+            borderRadius: 16,
+            padding: "20px",
+            position: "relative",
+            overflow: "visible",
+          }}>
+            <svg width={900} height={680} style={{ display: "block" }}>
+              <defs>
+                <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">
+                  <circle cx="1" cy="1" r="1" fill="#1E293B" />
+                </pattern>
+              </defs>
+              <rect width="900" height="680" fill="url(#grid)" />
+              {edges.map((e, i) => (
+                <EdgeLine key={i} {...e} active={isEdgeActive(e)} />
+              ))}
+              {Object.entries(entities).map(([name, data]) => (
+                <EntityNode
+                  key={name}
+                  name={name}
+                  data={data}
+                  isActive={active === name}
+                  isHighlighted={isHighlighted(name)}
+                  onClick={() => setActive(active === name ? null : name)}
+                />
+              ))}
+            </svg>
+          </div>
+
+          <div style={{
+            marginTop: 24,
+            display: "flex",
+            gap: 32,
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 11,
+            color: "#64748B",
+          }}>
+            {[
+              { dash: "none", label: "has many (solid)" },
+              { dash: "6,4", label: "Campaign owns (dashed)" },
+              { dash: "2,4", label: "may / optional (dotted)" },
+            ].map(({ dash, label }) => (
+              <div key={label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <svg width={40} height={12}>
+                  <line x1={0} y1={6} x2={40} y2={6}
+                    stroke="#64748B" strokeWidth={1.5}
+                    strokeDasharray={dash === "none" ? undefined : dash} />
+                </svg>
+                {label}
+              </div>
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<HiveLoopDiagram />);
+  </script>
+</body>
+</html>
